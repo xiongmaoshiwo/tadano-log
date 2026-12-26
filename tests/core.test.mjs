@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizeTags,safeUrl,validatePost,filterPosts,createDemoStore,validateImage,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts} from "../assets/core.js";
+import {normalizeTags,safeUrl,validatePost,filterPosts,createDemoStore,validateImage,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts,validateNewPassword} from "../assets/core.js";
 
 test("tag normalization, duplicate removal and invalid tags",()=>{
   assert.deepEqual(normalizeTags("#AI #植物 #AI"),["AI","植物"]);
@@ -92,4 +92,12 @@ test("editable times sort globally and preserve original creation and audit time
   assert.equal((await store.list({tag:"time-test",size:1,page:1})).items[0].id,older.id);
   assert.notEqual((await store.logs())[0].created_at,edited.posted_at);
   assert.equal(postTime({created_at:"2025-01-01T00:00:00Z"}),"2025-01-01T00:00:00Z");
+});
+
+test("password setup requires length, matching confirmation and no silent truncation",()=>{
+  assert.equal(validateNewPassword("sample-only-password", "sample-only-password"),"sample-only-password");
+  assert.throws(()=>validateNewPassword("short", "short"));
+  assert.throws(()=>validateNewPassword("sample-only-password", "different-password"));
+  assert.throws(()=>validateNewPassword("あ".repeat(25),"あ".repeat(25)));
+  assert.equal(validateNewPassword("  sample-pass  ","  sample-pass  "),"  sample-pass  ");
 });

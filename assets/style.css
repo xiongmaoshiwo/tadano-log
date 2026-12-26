@@ -18,3 +18,9 @@ textarea,input[type="text"],input[type="url"]{border:1px solid var(--line);borde
 .datetime-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.datetime-row input{flex:1;min-width:0;width:auto;border:1px solid var(--line);border-radius:8px;background:#fafafa;color:var(--ink);padding:9px 12px;font:inherit;font-size:16px}.datetime-row .secondary{white-space:nowrap}.field #time-help{margin:2px 0 0}.post-body a{text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 @media(max-width:600px){.site-brand{gap:8px}.brand-plant{width:60px;height:60px}.public-header{gap:8px}}
 @media(max-width:340px){.brand-plant{width:48px;height:48px}.public-header h1{font-size:29px}.nav-link{font-size:12px}}
+
+.email-login-form input[type="password"]{width:100%;border:1px solid var(--line);border-radius:8px;background:#fafafa;color:var(--ink);padding:10px 12px;font:inherit}
+.auth-details{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.auth-details summary,.password-settings summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--ink)}
+.auth-details form,.password-settings form{margin-top:14px}
+#password-feedback:empty{display:none}

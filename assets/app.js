@@ -1,4 +1,4 @@
-import {MAX_BODY,normalizeTag,validatePost,validateImage,safeUrl,createDemoStore,createSupabaseStore,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts} from "./core.js?v=20261227-3";
+import {MAX_BODY,normalizeTag,validatePost,validateImage,safeUrl,createDemoStore,createSupabaseStore,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts,validateNewPassword} from "./core.js?v=20261227-4";
 const $=id=>document.getElementById(id);
 const config=window.LOG_CONFIG??{};
 const adminView=document.body.dataset.view==="admin";
@@ -213,17 +213,17 @@ async function refreshLogs(){
   }catch(error){target.replaceChildren(element("p","error",error.message));}
 }
 function showAdmin(){
-  state.authorized=true;$("auth-panel").hidden=true;$("workspace").hidden=false;$("session-name").textContent=demo?"デモ管理者":"管理者";setNow();updateTimeControls();renderTagPicker();refreshCatalog();refresh(); 
+  state.authorized=true;$("auth-panel").hidden=true;$("workspace").hidden=false;$("session-name").textContent=demo?"デモ管理者":"管理者";$("password-settings").hidden=demo;setNow();updateTimeControls();renderTagPicker();refreshCatalog();refresh();
 }
 async function authStatus(){
   if(demo){$("auth-message").textContent="ローカルデモでは実際のログインをせずに試せます。";$("login").textContent="デモ管理者として開く";$("login").hidden=false;return;}
   const {data,error}=await store.client.auth.getSession();
   if(error){$("auth-message").textContent="認証を確認できませんでした。 "+error.message;return;}
   if(!data.session){
-    $("auth-message").textContent="登録したメールアドレスでログインしてください。";
-    $("email-login-form").hidden=false;return;
+    $("auth-message").textContent="登録したメールアドレスとパスワードでログインしてください。";
+    $("password-login-form").hidden=false;$("email-recovery").hidden=false;$("auth-logout").hidden=true;return;
   }
-  $("auth-logout").hidden=false;
+  $("password-login-form").hidden=true;$("email-recovery").hidden=true;$("auth-logout").hidden=false;
   if(await store.isAdmin()){showAdmin();return;}
   $("auth-message").textContent="ログインしましたが、管理者権限がありません。初回セットアップ中の場合はSupabaseで管理者UUIDを登録してください。";
 }
@@ -238,9 +238,42 @@ function setupAdmin(){
   $("cancel-edit").addEventListener("click",resetComposer);
   $("toggle-logs").addEventListener("click",()=>{const panel=$("logs-panel");panel.hidden=!panel.hidden;$("toggle-logs").setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)refreshLogs();});
   $("login").addEventListener("click",()=>{if(demo)showAdmin();});
+  $("password-login-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(demo||!store?.client)return;
+    const button=$("password-login"),field=$("admin-password");
+    if(button.disabled)return;
+    button.disabled=true;button.textContent="ログイン中…";
+    try{
+      const {error}=await store.client.auth.signInWithPassword({email:$("admin-email").value.trim(),password:field.value});
+      if(error)throw error;
+      field.value="";
+      await authStatus();
+    }catch(error){
+      $("auth-message").textContent=error.status===429?"ログイン試行が多すぎます。少し時間を置いて再度お試しください。":"ログインできませんでした。メールアドレスとパスワードを確認してください。初回設定は下の項目から行えます。";
+    }finally{field.value="";button.disabled=false;button.textContent="ログイン";}
+  });
+  $("email-recovery").addEventListener("toggle",()=>{if($("email-recovery").open&&!$("recovery-email").value)$("recovery-email").value=$("admin-email").value;});
+  $("password-settings-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(demo||!state.authorized||!store?.client)return;
+    const button=$("save-password"),feedback=$("password-feedback"),first=$("new-password"),second=$("confirm-password");
+    if(button.disabled)return;
+    feedback.classList.remove("error");feedback.textContent="";
+    let password;
+    try{password=validateNewPassword(first.value,second.value);}catch(error){feedback.classList.add("error");feedback.textContent=error.message;return;}
+    button.disabled=true;button.textContent="設定中…";
+    try{
+      if(!await store.isAdmin())throw new Error("管理者権限を確認できませんでした。");
+      const {error}=await store.client.auth.updateUser({password});
+      if(error)throw error;
+      feedback.textContent="設定しました。次回からメールアドレスとこのパスワードでログインできます。";
+    }catch(error){
+      feedback.classList.add("error");
+      feedback.textContent=["reauthentication_needed","reauthentication_not_valid","session_not_found"].includes(error.code)?"本人確認のため、メールリンクでログインし直してから再度お試しください。":"設定できませんでした。 "+error.message;
+    }finally{password=undefined;first.value="";second.value="";button.disabled=false;button.textContent="パスワードを設定";}
+  });
   $("email-login-form").addEventListener("submit",async event=>{
     event.preventDefault();if(demo||!store?.client)return;
-    const email=$("admin-email").value.trim();
+    const email=$("recovery-email").value.trim();
     const button=$("send-login-link");if(button.disabled)return;
     button.disabled=true;button.textContent="送信中…";
     try{
@@ -250,7 +283,7 @@ function setupAdmin(){
         email,options:{shouldCreateUser:false,emailRedirectTo:redirect.href}
       });
       if(error)throw error;
-      $("auth-message").textContent="ログインリンクを送信しました。メールを確認し、同じMacでリンクを開いてください。";
+      $("auth-message").textContent="ログインリンクを送信しました。メールを確認し、リンクが開いたブラウザでパスワード設定を行ってください。";
       button.textContent="送信済み（60秒待機）";
       setTimeout(()=>{button.disabled=false;button.textContent="ログインリンクを再送";},60000);
     }catch(error){

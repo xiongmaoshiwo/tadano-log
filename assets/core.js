@@ -155,3 +155,11 @@ export async function createSupabaseStore(config){
     }
   };
 }
+
+// Never store or log a password. Supabase Auth handles password hashing and verification.
+export function validateNewPassword(password,confirmation){
+  if(typeof password!=="string"||[...password].length<12)throw new Error("パスワードは12文字以上にしてください。");
+  if(new TextEncoder().encode(password).length>72)throw new Error("パスワードが長すぎます。72バイト以内にしてください。");
+  if(password!==confirmation)throw new Error("確認用のパスワードが一致していません。");
+  return password;
+}

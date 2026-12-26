@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#ffffff">
   <title>管理画面 | YAMA LOG</title>
-  <link rel="stylesheet" href="./assets/style.css?v=20261227-3">
+  <link rel="stylesheet" href="./assets/style.css?v=20261227-4">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
 </head>
 <body data-view="admin">
@@ -22,18 +22,40 @@
     <div id="demo-notice" class="notice" hidden>ローカルデモ · 認証なしで試せます。変更はこのブラウザ内だけに保存されます。</div>
     <div id="auth-panel" class="panel auth-panel">
       <h2>管理者ログイン</h2>
-      <p id="auth-message" class="muted">認証状態を確認しています…</p>
-      <form id="email-login-form" class="email-login-form" hidden>
+      <p id="auth-message" class="muted" role="status" aria-live="polite">認証状態を確認しています…</p>
+      <form id="password-login-form" class="email-login-form" hidden>
         <label for="admin-email">管理者メールアドレス</label>
-        <input id="admin-email" type="email" autocomplete="email" placeholder="登録したメールアドレス" maxlength="254" required>
-        <button class="primary" id="send-login-link" type="submit">ログインリンクを送信</button>
-        <p class="small muted">メールに届くリンクを開いてログインします。パスワードは不要です。</p>
+        <input id="admin-email" name="username" type="email" autocomplete="username" placeholder="登録したメールアドレス" maxlength="254" required>
+        <label for="admin-password">パスワード</label>
+        <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="primary" id="password-login" type="submit">ログイン</button>
       </form>
+      <details id="email-recovery" class="auth-details" hidden>
+        <summary>初回設定・パスワードを忘れた場合</summary>
+        <form id="email-login-form" class="email-login-form">
+          <p class="small muted">メールリンクでログインし、管理画面の「パスワード設定・変更」から新しいパスワードを設定してください。</p>
+          <label for="recovery-email">管理者メールアドレス</label>
+          <input id="recovery-email" type="email" autocomplete="email" placeholder="登録したメールアドレス" maxlength="254" required>
+          <button class="secondary" id="send-login-link" type="submit">ログインリンクを送信</button>
+        </form>
+      </details>
       <button class="primary" id="login" type="button" hidden>デモ管理者として開く</button>
       <button class="secondary" id="auth-logout" type="button" hidden>ログアウト</button>
     </div>
     <div id="workspace" hidden>
       <div class="admin-bar"><span class="session-label"><span class="online-dot"></span><span id="session-name">管理者</span></span><button class="text-button" id="logout">ログアウト</button></div>
+      <details id="password-settings" class="panel password-settings" hidden>
+        <summary>パスワード設定・変更</summary>
+        <form id="password-settings-form" class="email-login-form">
+          <p class="small muted">初回のみ設定すれば、次回からメールリンクは不要です。ほかのサービスと異なるパスワードを使用してください。</p>
+          <label for="new-password">新しいパスワード（12文字以上）</label>
+          <input id="new-password" name="new-password" type="password" autocomplete="new-password" minlength="12" required>
+          <label for="confirm-password">新しいパスワードをもう一度入力</label>
+          <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="12" required>
+          <button class="primary" id="save-password" type="submit">パスワードを設定</button>
+          <p id="password-feedback" class="small" role="status" aria-live="polite"></p>
+        </form>
+      </details>
       <section class="panel composer" aria-labelledby="composer-title">
         <div class="section-top"><h2 id="composer-title">新しいログ</h2><span id="character-count" class="muted small">0 / 1000</span></div>
         <form id="post-form">
@@ -91,6 +113,6 @@
   </main>
   <footer class="footer"><div><span>YAMA LOG</span><span>管理者用ワークスペース</span></div></footer>
   <script src="./assets/config.js"></script>
-  <script type="module" src="./assets/app.js?v=20261227-3"></script>
+  <script type="module" src="./assets/app.js?v=20261227-4"></script>
 </body>
 </html>
