@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#ffffff">
+  <title>管理画面 | 趣味ログ</title>
+  <link rel="stylesheet" href="./assets/style.css">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+</head>
+<body data-view="admin">
+  <header class="header"><div class="header-inner">
+    <a class="wordmark" href="./">趣味ログ</a>
+    <a class="nav-link" href="./">公開画面 <span aria-hidden="true">↗</span></a>
+  </div></header>
+  <main class="layout">
+    <section class="intro admin-intro">
+      <h1>ログを書く</h1>
+    </section>
+    <div id="demo-notice" class="notice" hidden>ローカルデモ · 認証なしで試せます。変更はこのブラウザ内だけに保存されます。</div>
+    <div id="auth-panel" class="panel auth-panel">
+      <h2>管理者ログイン</h2>
+      <p id="auth-message" class="muted">認証状態を確認しています…</p>
+      <form id="email-login-form" class="email-login-form" hidden>
+        <label for="admin-email">管理者メールアドレス</label>
+        <input id="admin-email" type="email" autocomplete="email" placeholder="登録したメールアドレス" maxlength="254" required>
+        <button class="primary" id="send-login-link" type="submit">ログインリンクを送信</button>
+        <p class="small muted">メールに届くリンクを開いてログインします。パスワードは不要です。</p>
+      </form>
+      <button class="primary" id="login" type="button" hidden>デモ管理者として開く</button>
+      <button class="secondary" id="auth-logout" type="button" hidden>ログアウト</button>
+    </div>
+    <div id="workspace" hidden>
+      <div class="admin-bar"><span class="session-label"><span class="online-dot"></span><span id="session-name">管理者</span></span><button class="text-button" id="logout">ログアウト</button></div>
+      <section class="panel composer" aria-labelledby="composer-title">
+        <div class="section-top"><h2 id="composer-title">新しいログ</h2><span id="character-count" class="muted small">0 / 1000</span></div>
+        <form id="post-form">
+          <label class="sr-only" for="body">本文</label>
+          <textarea id="body" placeholder="今、何をしていますか？" maxlength="1000" rows="5" required></textarea>
+          <fieldset class="tag-picker-field">
+            <legend>ハッシュタグ <span class="small muted" id="tag-selected-count">0 / 10</span></legend>
+            <div id="tag-picker" class="tag-picker" aria-label="投稿に付けるタグ"></div>
+            <div id="tag-empty" class="small muted" hidden>下の入力欄でタグを登録できます。</div>
+            <div class="tag-register-row">
+              <input id="tag-input" type="text" maxlength="31" placeholder="新しいタグ（例: 植物）" aria-label="新しいハッシュタグ">
+              <button id="register-tag" class="secondary" type="button">追加</button>
+            </div>
+            <p id="tag-feedback" class="tag-feedback small" role="status" aria-live="polite"></p>
+            <details class="tag-manager" id="tag-manager">
+              <summary>登録済みタグを管理</summary>
+              <div id="tag-catalog" class="tag-catalog"></div>
+              <p class="small muted">登録を削除しても過去の投稿に付けたタグは残ります。</p>
+            </details>
+          </fieldset>
+          <details id="attachments" class="attachments"><summary>画像・リンクを追加</summary>
+            <div class="field"><label for="image-url">画像URL（HTTPS）</label><input id="image-url" type="url" placeholder="https://…" maxlength="2048"></div>
+            <div id="remove-image-field" class="field" hidden><label><input type="checkbox" id="remove-image"> 現在の画像を削除</label></div><div class="field"><label for="image-file">または画像ファイル（5MB以下）</label><input id="image-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
+            <div class="field"><label for="link-url">リンクURL</label><input id="link-url" type="url" placeholder="https://…" maxlength="2048"></div>
+          </details>
+          <div id="form-error" class="error" role="alert" hidden></div>
+          <div class="composer-actions"><button id="cancel-edit" class="secondary" type="button" hidden>キャンセル</button><button class="primary" id="submit-post" type="submit">投稿する</button></div>
+        </form>
+      </section>
+      <section class="timeline-section" aria-label="投稿管理">
+        <div class="section-top"><h2>タイムライン</h2><button class="text-button" id="toggle-logs" type="button" aria-expanded="false" aria-controls="logs-panel">操作履歴</button></div>
+        <section id="logs-panel" class="panel logs" hidden><div class="section-top"><h3>操作履歴</h3><span class="muted small">最新100件</span></div><div id="logs-list"></div></section>
+        <form id="search-form" class="search-form" role="search">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <input id="search" type="search" placeholder="ログを検索" aria-label="ログを検索" maxlength="100"><button type="submit" class="search-button">検索</button>
+        </form>
+        <div id="tags" class="tag-list" aria-label="カテゴリー"></div>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+        <span id="result-count" class="sr-only"></span>
+        <div id="feed" class="feed" aria-label="ログ"></div>
+        <nav id="pagination" class="pagination" aria-label="ページ移動" hidden></nav>
+      </section>
+    </div>
+  </main>
+  <footer class="footer"><div><span>趣味ログ</span><span>管理者用ワークスペース</span></div></footer>
+  <script src="./assets/config.js"></script>
+  <script type="module" src="./assets/app.js"></script>
+</body>
+</html>
