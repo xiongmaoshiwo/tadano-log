@@ -16,7 +16,7 @@ function dateLabel(iso){
   const date=new Date(iso);if(Number.isNaN(date.getTime()))return "日時不明";
   const tz="Asia/Tokyo",year=new Intl.DateTimeFormat("ja-JP",{timeZone:tz,year:"numeric"});
   const stamp=new Intl.DateTimeFormat("ja-JP",{timeZone:tz,month:"long",day:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
-  return (year.format(date)!==year.format(new Date())?year.format(date):"")+stamp;
+  return year.format(date)+stamp;
 }
 function safeDisplayUrl(value,options){try{return safeUrl(value,options);}catch{return null;}}
 function updateLocation(){const url=new URL(location.href);for(const [key,value] of [["tag",state.tag],["q",state.query],["page",state.page>1?String(state.page):""]]){if(value)url.searchParams.set(key,value);else url.searchParams.delete(key);}history.replaceState(null,"",url);}
