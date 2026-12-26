@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizeTags,safeUrl,validatePost,filterPosts,createDemoStore,validateImage} from "../assets/core.js";
+import {normalizeTags,safeUrl,validatePost,filterPosts,createDemoStore,validateImage,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts} from "../assets/core.js";
 
 test("tag normalization, duplicate removal and invalid tags",()=>{
   assert.deepEqual(normalizeTags("#AI #植物 #AI"),["AI","植物"]);
@@ -65,4 +65,31 @@ test("existing posts migrate to persistent reusable tag catalog; removal does no
   await store.addTag("ランニング");
   assert.ok((await store.catalog()).includes("ランニング"));
   await assert.rejects(store.addTag("AI 植物"));
+});
+
+test("JST editable date, date boundary and invalid day",()=>{
+  assert.equal(tokyoDateTimeInput("2026-12-31T15:01:00Z"),"2027-01-01T00:01");
+  assert.equal(parseTokyoDateTime("2027-01-01T00:01"),"2026-12-31T15:01:00.000Z");
+  assert.throws(()=>parseTokyoDateTime("2026-02-30T09:00"));
+  assert.throws(()=>parseTokyoDateTime(""));
+});
+test("body links are safe and preserve punctuation and newline",()=>{
+  const input="見る https://example.com/a。\nhttps://example.org/b, javascript:alert(1)";
+  const parts=bodyLinkParts(input);
+  assert.equal(parts.map(x=>x.text).join(""),input);
+  assert.deepEqual(parts.filter(x=>x.href).map(x=>x.href),["https://example.com/a","https://example.org/b"]);
+  assert.equal(bodyLinkParts("https://name:password@example.org").filter(x=>x.href).length,0);
+});
+test("editable times sort globally and preserve original creation and audit timestamps",async()=>{
+  const memory=new Map();
+  const store=createDemoStore({getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)});
+  const older=await store.create(validatePost({body:"older",tags:"time-test",posted_at:parseTokyoDateTime("2025-12-31T23:59")}));
+  const newer=await store.create(validatePost({body:"newer",tags:"time-test",posted_at:parseTokyoDateTime("2026-12-31T23:59")}));
+  assert.deepEqual((await store.list({tag:"time-test",size:1,page:1})).items.map(p=>p.id),[newer.id]);
+  const edited=await store.update(older.id,validatePost({body:"moved",tags:"time-test",posted_at:parseTokyoDateTime("2027-01-01T00:01")}));
+  assert.equal(edited.created_at,older.created_at);
+  assert.equal(postTime(edited),"2026-12-31T15:01:00.000Z");
+  assert.equal((await store.list({tag:"time-test",size:1,page:1})).items[0].id,older.id);
+  assert.notEqual((await store.logs())[0].created_at,edited.posted_at);
+  assert.equal(postTime({created_at:"2025-01-01T00:00:00Z"}),"2025-01-01T00:00:00Z");
 });

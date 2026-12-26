@@ -28,10 +28,48 @@ export function safeUrl(value,{image=false,demo=false}={}){
   if(url.username||url.password||!(image?url.protocol==="https:":["https:","http:"].includes(url.protocol)))throw new Error(image?"画像URLはHTTPSを使用してください。":"リンクURLはHTTPまたはHTTPSを使用してください。");
   return url.href;
 }
+// The public timeline uses an optional editorial timestamp, not the immutable audit time.
+export function postTime(post){return post.timeline_at??post.posted_at??post.created_at;}
+export function tokyoDateTimeInput(iso=new Date()){
+  const date=new Date(iso);
+  if(!Number.isFinite(date.getTime()))return "";
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
+  const v=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  return `${v.year.padStart(4,"0")}-${v.month}-${v.day}T${v.hour}:${v.minute}`;
+}
+export function parseTokyoDateTime(value){
+  const input=String(value??"");
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input))throw new Error("投稿日時を入力してください。");
+  const date=new Date(input+":00+09:00");
+  if(!Number.isFinite(date.getTime())||tokyoDateTimeInput(date)!==input)throw new Error("正しい投稿日時を入力してください。");
+  return date.toISOString();
+}
+// Convert only safe HTTP(S) links to anchors; keep the rest as literal text.
+export function bodyLinkParts(body){
+  const source=String(body??""),parts=[];
+  let cursor=0;
+  for(const match of source.matchAll(/https?:\/\/[^\s<>"'「」『』【】（）]+/gu)){
+    const raw=match[0];let url=raw.replace(/[.,!?;:、。！？]+$/u,"");
+    while(url.endsWith(")")&&(url.match(/\)/g)||[]).length>(url.match(/\(/g)||[]).length)url=url.slice(0,-1);
+    let href;try{href=safeUrl(url);}catch{continue;}
+    if(!href)continue;
+    if(match.index>cursor)parts.push({text:source.slice(cursor,match.index)});
+    parts.push({text:url,href});
+    cursor=match.index+url.length;
+  }
+  if(cursor<source.length)parts.push({text:source.slice(cursor)});
+  return parts;
+}
 export function validatePost(input,{demo=false}={}){
   const body=String(input.body??"").trim();
   if(!body||body.length>MAX_BODY)throw new Error("本文は1〜1000文字で入力してください。");
-  return {body,tags:normalizeTags(input.tags),image_url:safeUrl(input.image_url,{image:true,demo}),link_url:safeUrl(input.link_url)};
+  const post={body,tags:normalizeTags(input.tags),image_url:safeUrl(input.image_url,{image:true,demo}),link_url:safeUrl(input.link_url)};
+  if(input.posted_at!==undefined){
+    const date=new Date(input.posted_at);
+    if(!input.posted_at||!Number.isFinite(date.getTime()))throw new Error("正しい投稿日時を入力してください。");
+    post.posted_at=date.toISOString();
+  }
+  return post;
 }
 export function validateImage(file){
   if(!file)return null;
@@ -40,7 +78,7 @@ export function validateImage(file){
   if(file.size>MAX_IMAGE_SIZE||file.size===0)throw new Error("画像は5MB以下にしてください。");
   return extensions[file.type];
 }
-export function sortPosts(a,b){return b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id);}
+export function sortPosts(a,b){return new Date(postTime(b)).getTime()-new Date(postTime(a)).getTime()||b.id.localeCompare(a.id);}
 export function filterPosts(posts,{tag="",query="",page=1,size=10}={}){
   const q=query.toLocaleLowerCase();
   const items=posts.filter(p=>(!tag||p.tags.includes(tag))&&(!q||p.body.toLocaleLowerCase().includes(q))).sort(sortPosts);
@@ -68,6 +106,7 @@ export function createDemoStore(storage){
   function write(data){try{storage.setItem(storageKey,JSON.stringify(data));}catch{throw new Error("ブラウザの保存容量を超えました。画像を小さくするか、不要なデータを削除してください。");}}
   const record=(data,op,post,before=null)=>{data.logs.unshift({id:makeId(),operation:op,created_at:new Date().toISOString(),post_id:post.id,body:post.body,before_body:before?.body??null});};
   return {
+    supportsPostTime:true,
     async list(options){return filterPosts(read().posts,options);},
     async tags(){return [...new Set(read().posts.flatMap(p=>p.tags))].sort((a,b)=>a.localeCompare(b,"ja"));},
     async catalog(){return [...read().catalog].sort((a,b)=>a.localeCompare(b,"ja"));},
@@ -84,12 +123,17 @@ export async function createSupabaseStore(config){
   const {createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
   const client=createClient(config.supabaseUrl,config.supabaseKey,{auth:{flowType:"implicit",detectSessionInUrl:true}});
   const unwrap=({data,error})=>{if(error)throw new Error(error.message);return data;};
-  const columns="id,body,tags,image_url,image_path,link_url,created_at,updated_at";
+  // Compatibility with older deployments before migration_003 is applied.
+  const {error:probeError}=await client.from("posts").select("timeline_at").limit(0);
+  const supportsPostTime=!probeError;
+  if(probeError&&!(["42703","PGRST204"].includes(probeError.code)&&probeError.message.includes("timeline_at")))throw new Error(probeError.message);
+  const columns="id,body,tags,image_url,image_path,link_url,created_at,updated_at"+(supportsPostTime?",posted_at,timeline_at":"");
+  const orderColumn=supportsPostTime?"timeline_at":"created_at";
   return {
-    client,
+    client,supportsPostTime,
     async isAdmin(){return !!unwrap(await client.rpc("is_log_admin"));},
     async list({tag,query,page,size}){
-      let builder=client.from("posts").select(columns,{count:"exact"}).order("created_at",{ascending:false}).order("id",{ascending:false});
+      let builder=client.from("posts").select(columns,{count:"exact"}).order(orderColumn,{ascending:false}).order("id",{ascending:false});
       if(tag)builder=builder.contains("tags",[tag]);
       if(query)builder=builder.ilike("body","%"+query.replace(/[\\%_]/g,"\\$&")+"%");
       const result=await builder.range((page-1)*size,page*size-1);

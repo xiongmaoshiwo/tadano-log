@@ -1,4 +1,4 @@
-import {MAX_BODY,normalizeTag,validatePost,validateImage,safeUrl,createDemoStore,createSupabaseStore} from "./core.js";
+import {MAX_BODY,normalizeTag,validatePost,validateImage,safeUrl,createDemoStore,createSupabaseStore,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts} from "./core.js?v=20261227-3";
 const $=id=>document.getElementById(id);
 const config=window.LOG_CONFIG??{};
 const adminView=document.body.dataset.view==="admin";
@@ -8,7 +8,7 @@ const demo=local&&config.demoEnabled===true&&(!configured||new URLSearchParams(l
 const size=Math.max(1,Math.min(50,Number(config.pageSize)||10));
 const allowedQuery=new URLSearchParams(location.search);
 const state={tag:allowedQuery.get("tag")??"",query:allowedQuery.get("q")??"",page:Math.max(1,Math.floor(Number(allowedQuery.get("page"))||1)),count:0,tags:[],catalog:[],selectedTags:[],editing:null,authorized:false};
-let store, revision=0, busy=false, tagBusy=false;
+let store, revision=0, busy=false, tagBusy=false, timeMode="now";
 function element(name,cls,text){const e=document.createElement(name);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function message(text="",error=false){$("status").textContent=text;$("status").classList.toggle("error",error);}
 function formError(text=""){const e=$("form-error");e.textContent=text;e.hidden=!text;}
@@ -31,8 +31,7 @@ function renderTags(){
 function renderPost(post){
   const article=element("article","post");article.dataset.postId=post.id;
   const header=element("div","post-head"),dateWrap=element("div");
-  const date=element("time","post-date",dateLabel(post.created_at));date.dateTime=post.created_at;dateWrap.append(date);
-  if(post.updated_at!==post.created_at){const edited=element("span","edited","編集済み");edited.title=dateLabel(post.updated_at);dateWrap.append(edited);}
+  const time=postTime(post);const date=element("time","post-date",dateLabel(time));date.dateTime=time;dateWrap.append(date);
   header.append(dateWrap);
   if(adminView&&state.authorized){
     const actions=element("div","post-actions");
@@ -44,7 +43,12 @@ function renderPost(post){
     const img=element("img","post-image");img.src=image;img.alt="添付画像";img.loading="lazy";img.referrerPolicy="no-referrer";
     img.addEventListener("error",()=>img.replaceWith(element("p","status","画像を読み込めませんでした。")),{once:true});article.append(img);
   }
-  article.append(element("p","post-body",post.body));
+  const body=element("p","post-body");
+  for(const part of bodyLinkParts(post.body)){
+    if(part.href){const a=element("a","",part.text);a.href=part.href;a.target="_blank";a.rel="noopener noreferrer";body.append(a);}
+    else body.append(document.createTextNode(part.text));
+  }
+  article.append(body);
   const link=safeDisplayUrl(post.link_url,{});
   if(link){
     const a=element("a","post-link",link);a.href=link;a.target="_blank";a.rel="noopener noreferrer";article.append(a);
@@ -148,20 +152,27 @@ async function removeRegisteredTag(tag){
   }catch(error){tagFeedback("削除できませんでした。 "+error.message,true);}
   finally{tagBusy=false;renderTagPicker();}
 }
+function updateTimeControls(){
+  const available=store.supportsPostTime;
+  $("post-time").disabled=!available||busy;
+  $("now-time").disabled=!available||busy;
+  $("time-help").textContent=available?"指定した日時の新しい順に表示します。":"日時変更はデータベースの更新後に利用できます。";
+}
+function setNow(){timeMode="now";$("post-time").value=tokyoDateTimeInput();}
 function startEdit(post){
   if(busy)return;
-  state.editing=post;
+  state.editing=post;timeMode="original";$("post-time").value=tokyoDateTimeInput(postTime(post));
   $("composer-title").textContent="ログを編集";$("submit-post").textContent="変更を保存";$("cancel-edit").hidden=false;
   $("body").value=post.body;$("tag-input").value="";state.selectedTags=[...post.tags];tagFeedback();renderTagPicker();
   $("image-url").value=post.image_url?.startsWith("data:")?"":post.image_url??"";
   $("link-url").value=post.link_url??"";$("image-file").value="";$("remove-image-field").hidden=!post.image_url;$("remove-image").checked=false;
-  $("attachments").open=Boolean(post.image_url||post.link_url);
+  $("attachments").open=Boolean(post.image_url);
   updateCount();formError();document.querySelector(".composer").scrollIntoView({block:"start"});$("body").focus();
 }
 function resetComposer(){
-  state.editing=null;state.selectedTags=[];$("post-form").reset();tagFeedback();renderTagPicker();$("composer-title").textContent="新しいログ";$("submit-post").textContent="投稿する";$("cancel-edit").hidden=true;$("attachments").open=false;$("remove-image-field").hidden=true;updateCount();formError();
+  state.editing=null;state.selectedTags=[];$("post-form").reset();setNow();tagFeedback();renderTagPicker();$("composer-title").textContent="新しいログ";$("submit-post").textContent="投稿する";$("cancel-edit").hidden=true;$("attachments").open=false;$("remove-image-field").hidden=true;updateCount();formError();
 }
-function setBusy(value){busy=value;$("submit-post").disabled=value;$("cancel-edit").disabled=value;renderTagPicker();}
+function setBusy(value){busy=value;$("submit-post").disabled=value;$("cancel-edit").disabled=value;updateTimeControls();renderTagPicker();}
 async function submitPost(e){
   e.preventDefault();if(busy||tagBusy||!state.authorized)return;
   formError();setBusy(true);
@@ -171,7 +182,12 @@ async function submitPost(e){
     // Keep a local demo upload if editing without replacing it.
     if(demo&&existing?.image_url?.startsWith("data:")&&!imageUrl&&!file&&!$("remove-image").checked)imageUrl=existing.image_url;
     if($("remove-image").checked)imageUrl="";
-    let post=validatePost({body:$("body").value,tags:state.selectedTags.join(" "),image_url:imageUrl,link_url:$("link-url").value},{demo});
+    let posted_at;
+    if(store.supportsPostTime){
+      if(timeMode==="now")posted_at=new Date().toISOString();
+      else if(timeMode==="custom")posted_at=parseTokyoDateTime($("post-time").value);
+    }
+    let post=validatePost({body:$("body").value,tags:state.selectedTags.join(" "),image_url:imageUrl,link_url:$("link-url").value,posted_at},{demo});
     post.image_path=existing?.image_url===post.image_url?existing.image_path??null:null;
     if(file){validateImage(file);const upload=await store.upload(file);post.image_url=upload.url;post.image_path=upload.path;}
     if(existing)await store.update(existing.id,post);else await store.create(post);
@@ -197,7 +213,7 @@ async function refreshLogs(){
   }catch(error){target.replaceChildren(element("p","error",error.message));}
 }
 function showAdmin(){
-  state.authorized=true;$("auth-panel").hidden=true;$("workspace").hidden=false;$("session-name").textContent=demo?"デモ管理者":"管理者";renderTagPicker();refreshCatalog();refresh(); 
+  state.authorized=true;$("auth-panel").hidden=true;$("workspace").hidden=false;$("session-name").textContent=demo?"デモ管理者":"管理者";setNow();updateTimeControls();renderTagPicker();refreshCatalog();refresh(); 
 }
 async function authStatus(){
   if(demo){$("auth-message").textContent="ローカルデモでは実際のログインをせずに試せます。";$("login").textContent="デモ管理者として開く";$("login").hidden=false;return;}
@@ -212,6 +228,9 @@ async function authStatus(){
   $("auth-message").textContent="ログインしましたが、管理者権限がありません。初回セットアップ中の場合はSupabaseで管理者UUIDを登録してください。";
 }
 function setupAdmin(){
+  $("post-time").addEventListener("input",()=>{timeMode="custom";});
+  $("now-time").addEventListener("click",setNow);
+  setInterval(()=>{if(state.authorized&&timeMode==="now"&&!busy&&document.activeElement!==$("post-time"))$("post-time").value=tokyoDateTimeInput();},15000);
   $("body").addEventListener("input",updateCount);
   $("register-tag").addEventListener("click",registerTag);
   $("tag-input").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();registerTag();}});

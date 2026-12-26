@@ -29,9 +29,12 @@ create table public.posts (
   image_path text check (image_path is null or char_length(image_path) <= 500),
   link_url text check (link_url is null or ((link_url like 'https://%' or link_url like 'http://%') and char_length(link_url) <= 2048)),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  posted_at timestamptz,
+  timeline_at timestamptz generated always as (coalesce(posted_at, created_at)) stored
 );
 create index posts_timeline_idx on public.posts (created_at desc, id desc);
+create index posts_display_timeline_idx on public.posts (timeline_at desc, id desc);
 create index posts_tags_idx on public.posts using gin(tags);
 
 alter table public.posts enable row level security;
