@@ -1,4 +1,5 @@
-import {MAX_BODY,normalizeTag,validatePost,validateImage,safeUrl,createDemoStore,createSupabaseStore,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts,validateNewPassword} from "./core.js?v=20261227-4";
+import {MAX_BODY,normalizeTag,validatePost,validateImage,safeUrl,createDemoStore,createSupabaseStore,postTime,tokyoDateTimeInput,parseTokyoDateTime,bodyLinkParts,validateNewPassword} from "./core.js?v=20261227-6";
+import {startPublicAnalytics,markOwner,OWNER_KEY} from "./analytics.js?v=20261227-6";
 const $=id=>document.getElementById(id);
 const config=window.LOG_CONFIG??{};
 const adminView=document.body.dataset.view==="admin";
@@ -212,6 +213,45 @@ async function refreshLogs(){
     }
   }catch(error){target.replaceChildren(element("p","error",error.message));}
 }
+let analyticsRevision=0;
+const analyticsNumber=value=>Number(value??0).toLocaleString("ja-JP");
+async function refreshAnalytics(){
+  if(!state.authorized||!$("analytics-panel").open)return;
+  const token=++analyticsRevision, status=$("analytics-status"),results=$("analytics-results");
+  results.hidden=true;status.textContent="読み込み中…";
+  if(demo){status.textContent="ローカルデモではアクセスを集計しません。";return;}
+  try{
+    const days=Number($("analytics-days").value);
+    const {data,error}=await store.client.rpc("get_log_analytics",{p_days:days});
+    if(token!==analyticsRevision)return;
+    if(error)throw error;
+    const sum=data.summary;
+    $("analytics-views").textContent=analyticsNumber(sum.views);
+    $("analytics-visitors").textContent=analyticsNumber(sum.visitors);
+    $("analytics-post-views").textContent=analyticsNumber(sum.post_views);
+    $("analytics-total").textContent=analyticsNumber(sum.total_views);
+    const daily=$("analytics-daily");daily.replaceChildren();
+    const max=Math.max(1,...data.days.map(day=>Number(day.views)||0));
+    for(const day of [...data.days].reverse()){
+      const row=element("div","analytics-day"), track=element("div","analytics-track");
+      const bar=element("span","analytics-bar");bar.style.width=(Math.min(100,(Number(day.views)||0)/max*100))+"%";
+      track.append(bar);
+      row.append(element("time","",day.day),track,element("span","analytics-day-count",analyticsNumber(day.views)+" 回"),element("span","small muted",analyticsNumber(day.visitors)+" ブラウザ"));
+      daily.append(row);
+    }
+    const posts=$("analytics-posts");posts.replaceChildren();
+    for(const post of data.posts){
+      const row=element("div","analytics-post-row");
+      const text=element("div","analytics-post-text");text.append(element("div","small muted",dateLabel(post.posted_at)),element("p","",post.body));
+      const count=element("div","analytics-post-count");count.append(element("strong","",analyticsNumber(post.views)+" 回"),element("span","small muted","累計 "+analyticsNumber(post.total_views)));
+      row.append(text,count);posts.append(row);
+    }
+    if(!data.posts.length)posts.append(element("p","small muted","投稿はまだありません。"));
+    status.textContent="日本時間・集計開始からの記録（投稿別は最大100件）";results.hidden=false;
+  }catch(error){
+    if(token===analyticsRevision)status.textContent=error.code==="PGRST202"?"アクセス解析はデータベースの設定後に利用できます。":"集計を取得できませんでした。再度更新してください。";
+  }
+}
 function showAdmin(){
   state.authorized=true;$("auth-panel").hidden=true;$("workspace").hidden=false;$("session-name").textContent=demo?"デモ管理者":"管理者";$("password-settings").hidden=demo;setNow();updateTimeControls();renderTagPicker();refreshCatalog();refresh();
 }
@@ -224,10 +264,17 @@ async function authStatus(){
     $("password-login-form").hidden=false;$("email-recovery").hidden=false;$("auth-logout").hidden=true;return;
   }
   $("password-login-form").hidden=true;$("email-recovery").hidden=true;$("auth-logout").hidden=false;
-  if(await store.isAdmin()){showAdmin();return;}
+  if(await store.isAdmin()){
+    try{await markOwner(store,localStorage);}catch{}
+    try{$("analytics-owner").textContent=localStorage.getItem(OWNER_KEY)==="1"?"このブラウザの閲覧は集計対象外です。別端末は一度管理者としてログインしてください。":"管理者としてログイン中の閲覧は集計対象外です。";}catch{}
+    showAdmin();return;
+  }
   $("auth-message").textContent="ログインしましたが、管理者権限がありません。初回セットアップ中の場合はSupabaseで管理者UUIDを登録してください。";
 }
 function setupAdmin(){
+  $("analytics-panel").addEventListener("toggle",()=>{if($("analytics-panel").open)refreshAnalytics();});
+  $("analytics-days").addEventListener("change",refreshAnalytics);
+  $("analytics-refresh").addEventListener("click",refreshAnalytics);
   $("post-time").addEventListener("input",()=>{timeMode="custom";});
   $("now-time").addEventListener("click",setNow);
   setInterval(()=>{if(state.authorized&&timeMode==="now"&&!busy&&document.activeElement!==$("post-time"))$("post-time").value=tokyoDateTimeInput();},15000);
@@ -301,7 +348,7 @@ async function init(){
     else store=await createSupabaseStore(config);
     setupSearch();
     if(adminView){setupAdmin();await authStatus();if(demo)window.addEventListener("storage",event=>{if(event.key==="tadano-log-demo-v1"&&state.authorized){refreshCatalog();refresh();}});}
-    else{await refresh();if(demo)window.addEventListener("storage",event=>{if(event.key==="tadano-log-demo-v1")refresh();});}
+    else{await refresh();if(demo)window.addEventListener("storage",event=>{if(event.key==="tadano-log-demo-v1")refresh();});else if(!local){try{void startPublicAnalytics(store,localStorage);}catch{}}}
   }catch(error){if(adminView)$("auth-message").textContent=error.message;else message(error.message,true);}
 }
 init();
