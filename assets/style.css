@@ -14,7 +14,7 @@ textarea,input[type="text"],input[type="url"]{border:1px solid var(--line);borde
 .email-login-form{display:flex;flex-direction:column;align-items:flex-start;gap:9px}.email-login-form label{font-size:13px;font-weight:600;color:var(--muted)}.email-login-form input[type="email"]{width:100%;border:1px solid var(--line);border-radius:8px;background:#fafafa;color:var(--ink);padding:10px 12px}.email-login-form p{margin:2px 0 0}.email-login-form .primary{margin-top:5px}
 
 /* Compact header photograph and timestamp controls. */
-.site-brand{display:flex;align-items:center;gap:14px;min-width:0}.brand-copy{min-width:0}.public-header h1{white-space:nowrap}.brand-plant{width:72px;height:72px;flex:none;display:block;object-fit:contain;border-radius:5px}
+.site-brand{display:flex;align-items:center;gap:14px;min-width:0}.brand-copy{min-width:0;text-align:center}.public-header h1{white-space:nowrap}.brand-plant{width:72px;height:72px;flex:none;display:block;object-fit:contain;border-radius:5px}
 .datetime-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.datetime-row input{flex:1;min-width:0;width:auto;border:1px solid var(--line);border-radius:8px;background:#fafafa;color:var(--ink);padding:9px 12px;font:inherit;font-size:16px}.datetime-row .secondary{white-space:nowrap}.field #time-help{margin:2px 0 0}.post-body a{text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 @media(max-width:600px){.site-brand{gap:8px}.brand-plant{width:60px;height:60px}.public-header{gap:8px}}
 @media(max-width:340px){.brand-plant{width:48px;height:48px}.public-header h1{font-size:29px}.nav-link{font-size:12px}}
